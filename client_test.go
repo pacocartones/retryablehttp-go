@@ -549,6 +549,37 @@ func TestWrapTransport_Nil(t *testing.T) {
 	require.True(t, isDefault, "Should use default http.Transport when WrapTransport is nil")
 }
 
+// TestWrapTransport_CustomClientNilTransport tests that WrapTransport gets the
+// transport a custom http.Client with a nil Transport uses, not nil
+func TestWrapTransport_CustomClientNilTransport(t *testing.T) {
+	var bases []http.RoundTripper
+
+	options := Options{
+		RetryWaitMin: 10 * time.Millisecond,
+		RetryWaitMax: 50 * time.Millisecond,
+		RetryMax:     2,
+		HttpClient:   &http.Client{},
+		WrapTransport: func(rt http.RoundTripper) http.RoundTripper {
+			bases = append(bases, rt)
+			return &testTransportWrapper{base: rt}
+		},
+	}
+
+	client := NewClient(options)
+	require.NotNil(t, client)
+	require.Len(t, bases, 2)
+	require.NotNil(t, bases[0], "HTTPClient: WrapTransport got a nil transport")
+	require.NotNil(t, bases[1], "HTTPClient2: WrapTransport got a nil transport")
+
+	req, err := NewRequest("GET", testServerURL+"/foo", nil)
+	require.NoError(t, err)
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	defer func() { _ = resp.Body.Close() }()
+}
+
 // testTransportWrapper is a test helper that wraps an http.RoundTripper
 type testTransportWrapper struct {
 	base      http.RoundTripper
